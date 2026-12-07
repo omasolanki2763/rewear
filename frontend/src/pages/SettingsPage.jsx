@@ -169,36 +169,48 @@ const SettingsPage = () => {
           </nav>
 
           <div className="settings-panels">
+            {!isProfileLoaded ? (
+              <div className="settings-card">
+                {profileMessage.isError ? (
+                  <p role="alert" className="settings-error">{profileMessage.text}</p>
+                ) : (
+                  <p role="status" aria-busy="true" className="settings-subtitle">
+                    Loading your account settings...
+                  </p>
+                )}
+              </div>
+            ) : (
+              <>
             <section id="settings-profile" className="settings-card" aria-labelledby="settings-profile-title">
               <h2 id="settings-profile-title" className="settings-eyebrow">Public profile</h2>
               <div className="settings-avatar" aria-hidden="true">{initialsOf(profileForm)}</div>
 
               <form onSubmit={handleProfileSubmit} noValidate>
                 <div className="settings-grid">
-                  <label className="settings-field">
+                  <label htmlFor="settings-first-name" className="settings-field">
                     <span className="settings-label">First name</span>
-                    <input name="firstName" value={profileForm.firstName} onChange={handleProfileChange} maxLength={50} disabled={!isProfileLoaded} />
+                    <input id="settings-first-name" name="firstName" autoComplete="given-name" value={profileForm.firstName} onChange={handleProfileChange} maxLength={50} disabled={!isProfileLoaded} />
                   </label>
-                  <label className="settings-field">
+                  <label htmlFor="settings-last-name" className="settings-field">
                     <span className="settings-label">Last name</span>
-                    <input name="lastName" value={profileForm.lastName} onChange={handleProfileChange} maxLength={50} disabled={!isProfileLoaded} />
+                    <input id="settings-last-name" name="lastName" autoComplete="family-name" value={profileForm.lastName} onChange={handleProfileChange} maxLength={50} disabled={!isProfileLoaded} />
                   </label>
                   <div className="settings-field">
                     {/* Help text stays outside the label so the field's name is just "Username". */}
-                    <label className="settings-field">
+                    <label htmlFor="settings-username" className="settings-field">
                       <span className="settings-label">Username</span>
-                      <input name="username" value={profileForm.username} onChange={handleProfileChange} maxLength={30} disabled={!isProfileLoaded || isDemoAccount} aria-describedby="settings-username-help" />
+                      <input id="settings-username" name="username" autoComplete="username" value={profileForm.username} onChange={handleProfileChange} maxLength={30} disabled={!isProfileLoaded || isDemoAccount} aria-describedby="settings-username-help" />
                     </label>
                     <span id="settings-username-help" className="settings-help">Shown on your listings and ratings.</span>
                   </div>
-                  <label className="settings-field">
+                  <label htmlFor="settings-location" className="settings-field">
                     <span className="settings-label">Area</span>
-                    <input name="location" value={profileForm.location} onChange={handleProfileChange} maxLength={100} disabled={!isProfileLoaded} />
+                    <input id="settings-location" name="location" autoComplete="address-level2" value={profileForm.location} onChange={handleProfileChange} maxLength={100} disabled={!isProfileLoaded} />
                   </label>
                 </div>
-                <label className="settings-field">
+                <label htmlFor="settings-bio" className="settings-field">
                   <span className="settings-label">Bio (optional)</span>
-                  <textarea name="bio" rows={3} value={profileForm.bio} onChange={handleProfileChange} maxLength={500} disabled={!isProfileLoaded} />
+                  <textarea id="settings-bio" name="bio" autoComplete="off" rows={3} value={profileForm.bio} onChange={handleProfileChange} maxLength={500} disabled={!isProfileLoaded} />
                 </label>
 
                 <div className="settings-actions">
@@ -217,19 +229,20 @@ const SettingsPage = () => {
             <section id="settings-password" className="settings-card" aria-labelledby="settings-password-title">
               <h2 id="settings-password-title" className="settings-eyebrow">Change password</h2>
               <form onSubmit={handlePasswordSubmit} noValidate>
+                <input id="settings-password-username" type="text" name="username" autoComplete="username" value={profileForm.username} readOnly hidden aria-hidden="true" tabIndex={-1} />
                 <div className="settings-grid">
-                  <label className="settings-field">
+                  <label htmlFor="settings-current-password" className="settings-field">
                     <span className="settings-label">Current password</span>
-                    <input type="password" name="currentPassword" autoComplete="current-password" value={passwords.currentPassword} onChange={handlePasswordChange} required />
+                    <input id="settings-current-password" type="password" name="currentPassword" autoComplete="current-password" value={passwords.currentPassword} onChange={handlePasswordChange} required />
                   </label>
                   <span aria-hidden="true" />
-                  <label className="settings-field">
+                  <label htmlFor="settings-new-password" className="settings-field">
                     <span className="settings-label">New password</span>
-                    <input type="password" name="newPassword" autoComplete="new-password" value={passwords.newPassword} onChange={handlePasswordChange} aria-describedby="settings-password-help" required />
+                    <input id="settings-new-password" type="password" name="newPassword" autoComplete="new-password" value={passwords.newPassword} onChange={handlePasswordChange} aria-describedby="settings-password-help" required />
                   </label>
-                  <label className="settings-field">
+                  <label htmlFor="settings-confirm-password" className="settings-field">
                     <span className="settings-label">Confirm new password</span>
-                    <input type="password" name="confirmPassword" autoComplete="new-password" value={passwords.confirmPassword} onChange={handlePasswordChange} required />
+                    <input id="settings-confirm-password" type="password" name="confirmPassword" autoComplete="new-password" value={passwords.confirmPassword} onChange={handlePasswordChange} required />
                   </label>
                 </div>
                 <p id="settings-password-help" className="settings-help">{PASSWORD_RULE}</p>
@@ -259,9 +272,10 @@ const SettingsPage = () => {
                 </button>
               ) : (
                 <form className="settings-delete-confirm" onSubmit={handleDeleteSubmit}>
-                  <label className="settings-field">
+                  <input id="settings-delete-username" type="text" name="username" autoComplete="username" value={profileForm.username} readOnly hidden aria-hidden="true" tabIndex={-1} />
+                  <label htmlFor="settings-delete-password" className="settings-field">
                     <span className="settings-label">Your password</span>
-                    <input type="password" autoComplete="current-password" value={deletePassword} onChange={(event) => setDeletePassword(event.target.value)} required />
+                    <input id="settings-delete-password" name="deletePassword" type="password" autoComplete="current-password" value={deletePassword} onChange={(event) => setDeletePassword(event.target.value)} required />
                   </label>
                   {deleteError && <p role="alert" className="settings-error">{deleteError}</p>}
                   <div className="settings-actions">
@@ -275,6 +289,8 @@ const SettingsPage = () => {
                 </form>
               )}
             </section>
+              </>
+            )}
           </div>
         </div>
       </div>

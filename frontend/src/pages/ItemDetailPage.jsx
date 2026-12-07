@@ -1,8 +1,10 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { Link, useParams, useNavigate } from 'react-router-dom';
 import api from '../api';
+import ListingDeleteControl from '../components/ListingDeleteControl';
 import RedeemModal from '../components/RedeemModal';
 import { getToken, getStoredUser, clearAuthSession } from '../utils/authStorage';
+import { canManageListing, LISTING_LOCKED_REASON } from '../utils/listingManage';
 import { memberHandle } from '../utils/memberHandle';
 import { refreshSessionUser } from '../utils/refreshSessionUser';
 import '../styles/ItemDetailPage.css';
@@ -473,9 +475,31 @@ const ItemDetailPage = () => {
                 <p style={{ margin: '0 0 var(--space-3)' }}>
                   <strong>This is your listing</strong> (Status: {statusInfo.label}).
                 </p>
-                <Link to="/dashboard" className="detail-btn detail-btn-secondary">
-                  Manage Listing in Dashboard
-                </Link>
+                {!canManageListing(item.status) && (
+                  <p className="detail-owner-locked">{LISTING_LOCKED_REASON}</p>
+                )}
+                <div className="detail-owner-actions">
+                  {canManageListing(item.status) && (
+                    <Link
+                      to={`/items/${item._id}/edit`}
+                      className="detail-btn detail-btn-primary"
+                    >
+                      Edit listing
+                    </Link>
+                  )}
+                  <ListingDeleteControl
+                    itemId={item._id}
+                    itemTitle={item.title}
+                    locked={!canManageListing(item.status)}
+                    onDeleted={async () => {
+                      await refreshSessionUser().catch(() => null);
+                      navigate('/dashboard', { replace: true });
+                    }}
+                  />
+                  <Link to="/dashboard" className="detail-btn detail-btn-secondary">
+                    View in Dashboard
+                  </Link>
+                </div>
               </div>
             ) : (
               <div className="detail-actions">

@@ -7,17 +7,20 @@ import AddItemPage from './AddItemPage';
 
 vi.mock('../api', () => ({
   default: {
+    get: vi.fn(),
     post: vi.fn(),
+    put: vi.fn(),
   },
 }));
 
-const renderAddItemPage = () =>
+const renderAddItemPage = (initialEntry = '/add-item') =>
   render(
-    <MemoryRouter initialEntries={['/add-item']}>
+    <MemoryRouter initialEntries={[initialEntry]}>
       <Routes>
         <Route path="/" element={<div>Home Route</div>} />
         <Route path="/dashboard" element={<div>Dashboard Route</div>} />
         <Route path="/items/:id" element={<div>Item Detail Route</div>} />
+        <Route path="/items/:id/edit" element={<AddItemPage />} />
         <Route path="/add-item" element={<AddItemPage />} />
       </Routes>
     </MemoryRouter>
@@ -232,5 +235,77 @@ describe('AddItemPage', () => {
       'href',
       '/dashboard'
     );
+  });
+
+  it('prefills and updates an editable listing via PUT /items/:id without re-uploading photos', async () => {
+    localStorage.setItem('token', 'tok-1');
+    localStorage.setItem('userData', JSON.stringify({ _id: 'owner-1', username: 'clara_mends' }));
+    api.get.mockResolvedValueOnce({
+      data: {
+        success: true,
+        data: {
+          _id: 'item-edit-1',
+          userId: { _id: 'owner-1', username: 'clara_mends' },
+          title: 'Wool Utility Overshirt',
+          description: 'Brushed wool overshirt in dark navy with horn buttons.',
+          category: 'tops',
+          size: 'M',
+          condition: 'good',
+          gender: 'unisex',
+          brand: 'Folk',
+          tags: ['wool', 'navy'],
+          status: 'available',
+          images: [{ url: 'https://cdn.example.com/overshirt.jpg', isPrimary: true }],
+        },
+      },
+    });
+    api.put.mockResolvedValueOnce({
+      data: { data: { _id: 'item-edit-1', title: 'Heavy Wool Utility Overshirt', pointsValue: 35 } },
+    });
+
+    const user = userEvent.setup();
+    renderAddItemPage('/items/item-edit-1/edit');
+
+    const titleInput = await screen.findByLabelText(/^Title \*/i);
+    expect(titleInput).toHaveValue('Wool Utility Overshirt');
+    expect(screen.getByText(/Existing photos stay as reviewed/i)).toBeInTheDocument();
+
+    await user.clear(titleInput);
+    await user.type(titleInput, 'Heavy Wool Utility Overshirt');
+    await user.click(screen.getByRole('button', { name: /Save changes/i }));
+
+    await waitFor(() =>
+      expect(api.put).toHaveBeenCalledWith(
+        '/items/item-edit-1',
+        expect.objectContaining({ title: 'Heavy Wool Utility Overshirt', category: 'tops' })
+      )
+    );
+    expect(api.post).not.toHaveBeenCalled();
+    expect(await screen.findByText(/Listing updated/i)).toBeInTheDocument();
+  });
+
+  it('blocks editing when the listing is reserved or swapped', async () => {
+    localStorage.setItem('token', 'tok-1');
+    localStorage.setItem('userData', JSON.stringify({ _id: 'owner-1', username: 'clara_mends' }));
+    api.get.mockResolvedValueOnce({
+      data: {
+        success: true,
+        data: {
+          _id: 'item-locked-1',
+          userId: { _id: 'owner-1', username: 'clara_mends' },
+          title: 'Locked Coat',
+          description: 'Reserved coat in active swap.',
+          category: 'outerwear',
+          size: 'L',
+          condition: 'good',
+          gender: 'unisex',
+          status: 'reserved',
+          images: [],
+        },
+      },
+    });
+
+    renderAddItemPage('/items/item-locked-1/edit');
+    expect(await screen.findByRole('alert')).toHaveTextContent(/part of a swap or redemption/i);
   });
 });

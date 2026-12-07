@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useParams } from 'react-router-dom';
 import api from '../api';
+import { getStoredUser } from '../utils/authStorage';
+import { canManageListing } from '../utils/listingManage';
 import {
   CATEGORY_BASE_POINTS,
   CONDITION_MULTIPLIERS,
@@ -54,8 +56,14 @@ const buildPhotoAlt = (title, index) => {
 };
 
 const AddItemPage = () => {
+  const { id: editItemId } = useParams();
+  const isEditMode = Boolean(editItemId);
+
   const [formData, setFormData] = useState(INITIAL_FORM_DATA);
   const [photos, setPhotos] = useState([]);
+  const [existingPhotos, setExistingPhotos] = useState([]);
+  const [loadingExisting, setLoadingExisting] = useState(isEditMode);
+  const [editLoadError, setEditLoadError] = useState('');
   const [isDragging, setIsDragging] = useState(false);
   const [fieldErrors, setFieldErrors] = useState({});
   const [serverError, setServerError] = useState('');
@@ -79,6 +87,87 @@ const AddItemPage = () => {
       }
     };
   }, []);
+
+  useEffect(() => {
+    if (!isEditMode) {
+      setLoadingExisting(false);
+      setEditLoadError('');
+      setExistingPhotos([]);
+      return undefined;
+    }
+
+    let active = true;
+    setLoadingExisting(true);
+    setEditLoadError('');
+
+    api.get(`/items/${editItemId}`)
+      .then((res) => {
+        if (!active) return;
+        const item = res.data?.data;
+        if (!item) {
+          setEditLoadError('Listing not found.');
+          return;
+        }
+        const storedUser = getStoredUser();
+        const callerId = storedUser?._id || storedUser?.id;
+        const ownerId =
+          item.userId && typeof item.userId === 'object' ? item.userId._id : item.userId;
+        if (callerId && ownerId && String(callerId) !== String(ownerId)) {
+          setEditLoadError('You can only edit your own listings.');
+          return;
+        }
+        if (!canManageListing(item.status)) {
+          setEditLoadError('This listing is part of a swap or redemption and cannot be edited.');
+          return;
+        }
+
+        const prefilledMeasurements = {};
+        if (item.measurements && typeof item.measurements === 'object') {
+          for (const key of getAllowedMeasurementKeys(item.category)) {
+            const val = item.measurements[key];
+            if (val !== undefined && val !== null && val !== '') {
+              prefilledMeasurements[key] = String(val);
+            }
+          }
+        }
+
+        setFormData({
+          title: item.title || '',
+          description: item.description || '',
+          category: item.category || '',
+          subcategory: item.subcategory || '',
+          size: item.size || '',
+          fit: item.fit || '',
+          condition: item.condition || 'good',
+          gender: item.gender || '',
+          brand: item.brand || '',
+          colour: item.colour || '',
+          material: item.material || '',
+          tags: Array.isArray(item.tags) ? item.tags.join(', ') : '',
+          measurements: prefilledMeasurements,
+        });
+        setExistingPhotos(
+          Array.isArray(item.images)
+            ? item.images
+                .map((img) => (typeof img === 'string' ? { url: img } : img))
+                .filter((img) => img && img.url)
+            : []
+        );
+      })
+      .catch((err) => {
+        if (!active) return;
+        setEditLoadError(
+          err.response?.data?.message || 'Unable to load this listing for editing.'
+        );
+      })
+      .finally(() => {
+        if (active) setLoadingExisting(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [editItemId, isEditMode]);
 
   const allowedMeasurementKeys = useMemo(
     () => getAllowedMeasurementKeys(formData.category),
@@ -251,7 +340,7 @@ const AddItemPage = () => {
   const validateForm = () => {
     const errors = {};
 
-    if (photos.length === 0) {
+    if (!isEditMode && photos.length === 0) {
       errors.photos = 'Add at least 1 garment photo (JPEG, PNG, or WebP, max 5 MB).';
     }
 
@@ -334,31 +423,6 @@ const AddItemPage = () => {
     setSubmitting(true);
 
     try {
-      const uploadPayload = new FormData();
-      for (const photo of photos) {
-        uploadPayload.append('images', photo.file);
-      }
-
-      const uploadRes = await api.post('/upload/multiple', uploadPayload, {
-        headers: { 'Content-Type': 'multipart/form-data' },
-      });
-
-      const uploadedList = Array.isArray(uploadRes.data?.data)
-        ? uploadRes.data.data
-        : uploadRes.data?.data?.url
-          ? [uploadRes.data.data]
-          : [];
-
-      if (uploadedList.length === 0) {
-        throw new Error('Photo upload did not return an image URL. Please try again.');
-      }
-
-      const images = uploadedList.map((entry, idx) => ({
-        url: entry.url,
-        ...(entry.publicId ? { publicId: entry.publicId } : {}),
-        isPrimary: idx === 0,
-      }));
-
       const tags = formData.tags
         .split(',')
         .map((tag) => tag.trim())
@@ -376,8 +440,6 @@ const AddItemPage = () => {
         size: formData.size.trim(),
         condition: formData.condition,
         gender: formData.gender,
-        images,
-        pointsValue: calculateItemPoints(formData.condition, formData.category),
       };
 
       if (formData.subcategory.trim()) payload.subcategory = formData.subcategory.trim();
@@ -388,13 +450,52 @@ const AddItemPage = () => {
       if (tags.length > 0) payload.tags = tags;
       if (measurements) payload.measurements = measurements;
 
-      const createRes = await api.post('/items', payload);
-      const created = createRes.data?.data || createRes.data || {};
-      setSubmittedItem({
-        _id: created._id || created.id || null,
-        title: created.title || payload.title,
-        pointsValue: created.pointsValue || payload.pointsValue,
-      });
+      if (isEditMode) {
+        const updateRes = await api.put(`/items/${editItemId}`, payload);
+        const updated = updateRes.data?.data || updateRes.data || {};
+        setSubmittedItem({
+          _id: updated._id || updated.id || editItemId,
+          title: updated.title || payload.title,
+          pointsValue:
+            updated.pointsValue || calculateItemPoints(formData.condition, formData.category),
+          updated: true,
+        });
+      } else {
+        const uploadPayload = new FormData();
+        for (const photo of photos) {
+          uploadPayload.append('images', photo.file);
+        }
+
+        const uploadRes = await api.post('/upload/multiple', uploadPayload, {
+          headers: { 'Content-Type': 'multipart/form-data' },
+        });
+
+        const uploadedList = Array.isArray(uploadRes.data?.data)
+          ? uploadRes.data.data
+          : uploadRes.data?.data?.url
+            ? [uploadRes.data.data]
+            : [];
+
+        if (uploadedList.length === 0) {
+          throw new Error('Photo upload did not return an image URL. Please try again.');
+        }
+
+        payload.images = uploadedList.map((entry, idx) => ({
+          url: entry.url,
+          ...(entry.publicId ? { publicId: entry.publicId } : {}),
+          isPrimary: idx === 0,
+        }));
+        payload.pointsValue = calculateItemPoints(formData.condition, formData.category);
+
+        const createRes = await api.post('/items', payload);
+        const created = createRes.data?.data || createRes.data || {};
+        setSubmittedItem({
+          _id: created._id || created.id || null,
+          title: created.title || payload.title,
+          pointsValue: created.pointsValue || payload.pointsValue,
+          updated: false,
+        });
+      }
     } catch (err) {
       const apiErrors = err.response?.data?.errors;
       if (Array.isArray(apiErrors) && apiErrors.length > 0) {
@@ -449,7 +550,9 @@ const AddItemPage = () => {
 
           <section className="add-item-success-card" role="status" aria-live="polite">
             <span className="add-item-success-badge">Awaiting admin approval</span>
-            <h1 className="add-item-success-title">Listing submitted for review</h1>
+            <h1 className="add-item-success-title">
+              {submittedItem.updated ? 'Listing updated' : 'Listing submitted for review'}
+            </h1>
             <p className="add-item-success-copy">
               <strong>{submittedItem.title}</strong> is saved and waits for an admin review before it
               appears in the public catalogue
@@ -466,9 +569,11 @@ const AddItemPage = () => {
               <Link to="/dashboard" className="add-item-btn-secondary">
                 Go to dashboard
               </Link>
-              <button type="button" className="add-item-btn-secondary" onClick={resetForAnother}>
-                List another item
-              </button>
+              {!submittedItem.updated && (
+                <button type="button" className="add-item-btn-secondary" onClick={resetForAnother}>
+                  List another item
+                </button>
+              )}
             </div>
           </section>
         </div>
@@ -476,7 +581,41 @@ const AddItemPage = () => {
     );
   }
 
-  const coverPhoto = photos[0] || null;
+  if (loadingExisting) {
+    return (
+      <div className="add-item-page">
+        <div className="shell-inner">
+          <div className="add-item-form-card" role="status" aria-busy="true">
+            <p className="add-item-subtitle">Loading listing details...</p>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (editLoadError) {
+    return (
+      <div className="add-item-page">
+        <div className="shell-inner">
+          <div className="add-item-server-alert" role="alert">
+            {editLoadError}
+          </div>
+          <div className="add-item-success-actions" style={{ marginTop: 'var(--space-4)' }}>
+            {editItemId && (
+              <Link to={`/items/${editItemId}`} className="add-item-btn-primary">
+                Back to listing
+              </Link>
+            )}
+            <Link to="/dashboard" className="add-item-btn-secondary">
+              Go to dashboard
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const coverPhoto = photos[0] || (existingPhotos[0] ? { previewUrl: existingPhotos[0].url } : null);
 
   return (
     <div className="add-item-page">
@@ -486,14 +625,15 @@ const AddItemPage = () => {
           <span aria-hidden="true">/</span>
           <Link to="/dashboard">Dashboard</Link>
           <span aria-hidden="true">/</span>
-          <span>List an item</span>
+          <span>{isEditMode ? 'Edit listing' : 'List an item'}</span>
         </nav>
 
         <header className="add-item-header">
-          <h1 className="add-item-title">List an item</h1>
+          <h1 className="add-item-title">{isEditMode ? 'Edit listing' : 'List an item'}</h1>
           <p className="add-item-subtitle">
-            Describe it honestly. Members see exactly what you write, and an admin reviews every
-            listing before it goes live.
+            {isEditMode
+              ? 'Update your garment details below. Edited listings return to admin review before going live.'
+              : 'Describe it honestly. Members see exactly what you write, and an admin reviews every listing before it goes live.'}
           </p>
         </header>
 
@@ -510,17 +650,23 @@ const AddItemPage = () => {
                 data-testid="photo-dropzone"
                 onDragEnter={(e) => {
                   e.preventDefault();
-                  setIsDragging(true);
+                  if (!isEditMode) setIsDragging(true);
                 }}
                 onDragOver={(e) => {
                   e.preventDefault();
-                  setIsDragging(true);
+                  if (!isEditMode) setIsDragging(true);
                 }}
                 onDragLeave={(e) => {
                   e.preventDefault();
                   setIsDragging(false);
                 }}
-                onDrop={handleDrop}
+                onDrop={(e) => {
+                  if (isEditMode) {
+                    e.preventDefault();
+                    return;
+                  }
+                  handleDrop(e);
+                }}
               >
                 <div className="add-item-hero-frame">
                   {coverPhoto ? (
@@ -531,39 +677,50 @@ const AddItemPage = () => {
                     />
                   ) : (
                     <div className="add-item-hero-empty">
-                      <p className="add-item-hero-empty-title">Drop garment photos here</p>
-                      <p className="add-item-hero-empty-note">
-                        JPEG, PNG, or WebP up to 5 MB each. Up to {UPLOAD_LIMITS.MAX_FILES} photos.
+                      <p className="add-item-hero-empty-title">
+                        {isEditMode ? 'No photos on this listing' : 'Drop garment photos here'}
                       </p>
+                      {!isEditMode && (
+                        <p className="add-item-hero-empty-note">
+                          JPEG, PNG, or WebP up to 5 MB each. Up to {UPLOAD_LIMITS.MAX_FILES} photos.
+                        </p>
+                      )}
                     </div>
                   )}
                 </div>
 
-                <div className="add-item-photo-controls">
-                  <input
-                    ref={fileInputRef}
-                    id="add-item-photos"
-                    // The visible "Choose photos" button opens this hidden input, so it needs its own name.
-                    aria-label="Garment photos"
-                    type="file"
-                    accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
-                    multiple
-                    onChange={handleFileInputChange}
-                    aria-describedby={fieldErrors.photos ? 'photos-error' : undefined}
-                    className="add-item-file-input"
-                  />
-                  <button
-                    type="button"
-                    className="add-item-upload-btn"
-                    onClick={() => fileInputRef.current?.click()}
-                    disabled={photos.length >= UPLOAD_LIMITS.MAX_FILES || submitting}
-                  >
-                    {photos.length === 0 ? 'Choose photos' : 'Add more photos'}
-                  </button>
-                  <span className="add-item-photo-count font-number">
-                    {photos.length} / {UPLOAD_LIMITS.MAX_FILES}
-                  </span>
-                </div>
+                {isEditMode ? (
+                  <p className="add-item-photo-caption">
+                    Existing photos stay as reviewed (photos cannot be changed during edit).
+                  </p>
+                ) : (
+                  <div className="add-item-photo-controls">
+                    <input
+                      ref={fileInputRef}
+                      id="add-item-photos"
+                      name="images"
+                      // The visible "Choose photos" button opens this hidden input, so it needs its own name.
+                      aria-label="Garment photos"
+                      type="file"
+                      accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
+                      multiple
+                      onChange={handleFileInputChange}
+                      aria-describedby={fieldErrors.photos ? 'photos-error' : undefined}
+                      className="add-item-file-input"
+                    />
+                    <button
+                      type="button"
+                      className="add-item-upload-btn"
+                      onClick={() => fileInputRef.current?.click()}
+                      disabled={photos.length >= UPLOAD_LIMITS.MAX_FILES || submitting}
+                    >
+                      {photos.length === 0 ? 'Choose photos' : 'Add more photos'}
+                    </button>
+                    <span className="add-item-photo-count font-number">
+                      {photos.length} / {UPLOAD_LIMITS.MAX_FILES}
+                    </span>
+                  </div>
+                )}
               </div>
 
               {fieldErrors.photos && (
@@ -908,6 +1065,7 @@ const AddItemPage = () => {
                         >
                           <span className="add-item-condition-main">
                             <input
+                              id={`item-condition-${cond.value}`}
                               type="radio"
                               name="condition"
                               value={cond.value}
@@ -1120,7 +1278,9 @@ const AddItemPage = () => {
                     className="add-item-submit-btn"
                     disabled={submitting}
                   >
-                    {submitting ? 'Publishing listing...' : 'Publish listing'}
+                    {submitting
+                      ? (isEditMode ? 'Saving changes...' : 'Publishing listing...')
+                      : (isEditMode ? 'Save changes' : 'Publish listing')}
                   </button>
                   <p className="add-item-submit-footnote">
                     An admin reviews every listing before it goes live.

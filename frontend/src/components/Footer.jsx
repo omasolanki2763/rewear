@@ -1,7 +1,32 @@
-import React from 'react';
-import { Link } from 'react-router-dom';
+import React, { useCallback, useEffect, useState } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { clearAuthSession, getToken } from '../utils/authStorage';
 
 const Footer = () => {
+  const [isAuthenticated, setIsAuthenticated] = useState(() => Boolean(getToken()));
+  const location = useLocation();
+  const navigate = useNavigate();
+
+  const syncAuth = useCallback(() => {
+    setIsAuthenticated(Boolean(getToken()));
+  }, []);
+
+  useEffect(() => {
+    syncAuth();
+    window.addEventListener('storage', syncAuth);
+    window.addEventListener('auth-change', syncAuth);
+    return () => {
+      window.removeEventListener('storage', syncAuth);
+      window.removeEventListener('auth-change', syncAuth);
+    };
+  }, [syncAuth, location.pathname]);
+
+  const handleSignOut = () => {
+    clearAuthSession();
+    setIsAuthenticated(false);
+    navigate('/');
+  };
+
   return (
     <footer className="shell-footer">
       <div className="shell-inner">
@@ -59,16 +84,42 @@ const Footer = () => {
           <div>
             <h3 className="shell-footer-col-title">Account</h3>
             <ul className="shell-footer-links">
-              <li>
-                <Link to="/login" className="shell-footer-link">
-                  Sign in
-                </Link>
-              </li>
-              <li>
-                <Link to="/register" className="shell-footer-link">
-                  Join Exchange
-                </Link>
-              </li>
+              {isAuthenticated ? (
+                <>
+                  <li>
+                    <Link to="/dashboard" className="shell-footer-link">
+                      Dashboard
+                    </Link>
+                  </li>
+                  <li>
+                    <Link to="/settings" className="shell-footer-link">
+                      Settings
+                    </Link>
+                  </li>
+                  <li>
+                    <button
+                      type="button"
+                      onClick={handleSignOut}
+                      className="shell-footer-link shell-footer-link-btn"
+                    >
+                      Sign out
+                    </button>
+                  </li>
+                </>
+              ) : (
+                <>
+                  <li>
+                    <Link to="/login" className="shell-footer-link">
+                      Sign in
+                    </Link>
+                  </li>
+                  <li>
+                    <Link to="/register" className="shell-footer-link">
+                      Join Exchange
+                    </Link>
+                  </li>
+                </>
+              )}
             </ul>
           </div>
         </div>
