@@ -4,7 +4,10 @@ ReWear is a community clothing exchange web application where members list garme
 
 ## Live demo
 
-Live demo link: coming soon
+**https://rewear-2wtg.onrender.com**
+
+- Try it with a sample member account: `clara_mends@example.com`, password `DemoSwap2026!` (sample accounts are locked, so they cannot be deleted or have their password changed).
+- The backend runs on a free instance that sleeps when idle, so the first request after a quiet spell can take up to a minute.
 
 ## Screenshots
 
