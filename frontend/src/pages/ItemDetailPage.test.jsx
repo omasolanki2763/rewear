@@ -9,6 +9,7 @@ vi.mock('../api', () => ({
   default: {
     get: vi.fn(),
     post: vi.fn(),
+    delete: vi.fn(),
   },
 }));
 
@@ -34,6 +35,8 @@ const renderItemDetail = () =>
     <MemoryRouter initialEntries={['/items/item-42']}>
       <Routes>
         <Route path="/items/:id" element={<ItemDetailPage />} />
+        <Route path="/items/:id/edit" element={<div>Edit Listing Route</div>} />
+        <Route path="/dashboard" element={<div>Dashboard Route</div>} />
         <Route path="/login" element={<div>Login Route</div>} />
         <Route path="/swaps/new" element={<div>Propose Swap Route</div>} />
       </Routes>
@@ -290,5 +293,63 @@ describe('ItemDetailPage Redeem Dialog & Propose Swap Wiring', () => {
     expect(localStorage.getItem('userData')).toBeNull();
     expect(JSON.parse(sessionStorage.getItem('userData')).points).toBe(265);
     expect(authEvents.some((detail) => detail?.points === 265)).toBe(true);
+  });
+
+  it('lets the listing owner edit or delete with inline confirm and surfaces 409 errors', async () => {
+    const ownedItem = {
+      ...TARGET_ITEM,
+      status: 'pending',
+      userId: { _id: 'me-1', username: 'clara_mends', createdAt: '2024-03-01T00:00:00.000Z' },
+    };
+    api.get.mockImplementation((url) => {
+      if (url === '/items/item-42') return Promise.resolve({ data: { success: true, data: ownedItem } });
+      if (url === '/items') return Promise.resolve({ data: { success: true, data: [] } });
+      if (url === '/auth/profile') {
+        return Promise.resolve({ data: { success: true, data: { _id: 'me-1', username: 'clara_mends', points: 340 } } });
+      }
+      return Promise.reject(new Error(`Unexpected GET ${url}`));
+    });
+    api.delete
+      .mockRejectedValueOnce({ response: { status: 409, data: { message: 'This item is part of a swap and cannot be deleted' } } })
+      .mockResolvedValueOnce({ data: { success: true } });
+
+    const user = userEvent.setup();
+    renderItemDetail();
+
+    expect(await screen.findByRole('link', { name: 'Edit listing' })).toHaveAttribute('href', '/items/item-42/edit');
+    expect(screen.queryByRole('link', { name: 'Manage Listing in Dashboard' })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'View in Dashboard' })).toHaveAttribute('href', '/dashboard');
+
+    await user.click(screen.getByRole('button', { name: 'Delete listing' }));
+    expect(api.delete).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole('button', { name: 'Confirm delete' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('This item is part of a swap and cannot be deleted');
+
+    await user.click(screen.getByRole('button', { name: 'Confirm delete' }));
+    await waitFor(() => expect(api.delete).toHaveBeenCalledWith('/items/item-42'));
+    expect(await screen.findByText('Dashboard Route')).toBeInTheDocument();
+  });
+
+  it('disables edit and delete with a short reason when owner listing is reserved or swapped', async () => {
+    const reservedItem = {
+      ...TARGET_ITEM,
+      status: 'reserved',
+      userId: { _id: 'me-1', username: 'clara_mends', createdAt: '2024-03-01T00:00:00.000Z' },
+    };
+    api.get.mockImplementation((url) => {
+      if (url === '/items/item-42') return Promise.resolve({ data: { success: true, data: reservedItem } });
+      if (url === '/items') return Promise.resolve({ data: { success: true, data: [] } });
+      if (url === '/auth/profile') {
+        return Promise.resolve({ data: { success: true, data: { _id: 'me-1', username: 'clara_mends', points: 340 } } });
+      }
+      return Promise.reject(new Error(`Unexpected GET ${url}`));
+    });
+
+    renderItemDetail();
+
+    expect(await screen.findByText(/part of a swap or already claimed/i)).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Edit listing' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Delete listing' })).toBeDisabled();
   });
 });

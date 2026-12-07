@@ -9,6 +9,7 @@ vi.mock('../api', () => ({
   default: {
     get: vi.fn(),
     put: vi.fn(),
+    delete: vi.fn(),
   },
 }));
 
@@ -18,6 +19,7 @@ const renderDashboard = (initialEntry = '/dashboard') =>
       <Routes>
         <Route path="/dashboard" element={<DashboardPage />} />
         <Route path="/points" element={<div>Points Route</div>} />
+        <Route path="/items/:id/edit" element={<div>Edit Item Route</div>} />
         <Route path="/items/:id" element={<div>Item Route</div>} />
         <Route path="/items" element={<div>Catalogue Route</div>} />
         <Route path="/add-item" element={<div>Add Item Route</div>} />
@@ -220,5 +222,39 @@ describe('DashboardPage (editorial dashboard + welcome state)', () => {
     await waitFor(() => {
       expect(api.put).toHaveBeenCalledWith('/swaps/swap-incoming-1/reject');
     });
+  });
+
+  it('shows Edit and Delete on editable rack cards, locks swap/claimed cards, and refreshes on delete', async () => {
+    api.get.mockImplementation((url) => {
+      if (url === '/auth/dashboard') {
+        return Promise.resolve({ data: { success: true, data: FULL_DASHBOARD_PAYLOAD } });
+      }
+      if (url === '/auth/profile') {
+        return Promise.resolve({ data: { success: true, data: FULL_DASHBOARD_PAYLOAD.user } });
+      }
+      return Promise.reject(new Error(`Unexpected GET ${url}`));
+    });
+    api.delete
+      .mockRejectedValueOnce({ response: { status: 409, data: { message: 'This item is part of a swap and cannot be deleted' } } })
+      .mockResolvedValueOnce({ data: { success: true } });
+
+    const user = userEvent.setup();
+    renderDashboard('/dashboard');
+
+    const rack = await screen.findByRole('region', { name: 'My listed items' });
+    const pendingRow = within(rack).getByText('Chore Coat').closest('li');
+    expect(within(pendingRow).getByRole('link', { name: 'Edit' })).toHaveAttribute('href', '/items/item-p/edit');
+
+    const reservedRow = within(rack).getByText('Silk Scarf').closest('li');
+    expect(within(reservedRow).queryByRole('link', { name: 'Edit' })).not.toBeInTheDocument();
+    expect(within(reservedRow).getByRole('button', { name: 'Delete' })).toBeDisabled();
+    expect(within(reservedRow).getByText(/Locked/i)).toBeInTheDocument();
+
+    await user.click(within(pendingRow).getByRole('button', { name: 'Delete' }));
+    await user.click(within(pendingRow).getByRole('button', { name: 'Confirm' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('This item is part of a swap and cannot be deleted');
+
+    await user.click(within(pendingRow).getByRole('button', { name: 'Confirm' }));
+    await waitFor(() => expect(api.delete).toHaveBeenCalledWith('/items/item-p'));
   });
 });

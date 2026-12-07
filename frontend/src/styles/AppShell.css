@@ -621,6 +621,13 @@
   text-underline-offset: 3px;
 }
 
+.shell-footer-link-btn {
+  background: none;
+  border: none;
+  text-align: left;
+  cursor: pointer;
+}
+
 .shell-footer-bottom {
   border-top: 1px solid var(--color-slate);
   padding-top: var(--space-5);

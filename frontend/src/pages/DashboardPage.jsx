@@ -1,7 +1,9 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import api from '../api';
+import ListingDeleteControl from '../components/ListingDeleteControl';
 import { getToken } from '../utils/authStorage';
+import { canManageListing, LISTING_LOCKED_SHORT } from '../utils/listingManage';
 import { memberHandle } from '../utils/memberHandle';
 import { refreshSessionUser } from '../utils/refreshSessionUser';
 import '../styles/DashboardPage.css';
@@ -523,9 +525,44 @@ const DashboardPage = () => {
                             {statusMeta.label}
                           </span>
 
-                          <Link to={`/items/${item._id}`} className="dash-text-link">
-                            View
-                          </Link>
+                          <div className="dash-rack-actions">
+                            <Link to={`/items/${item._id}`} className="dash-text-link">
+                              View
+                            </Link>
+                            {canManageListing(item.status) ? (
+                              <>
+                                <Link to={`/items/${item._id}/edit`} className="dash-text-link">
+                                  Edit
+                                </Link>
+                                <ListingDeleteControl
+                                  itemId={item._id}
+                                  itemTitle={item.title}
+                                  compact
+                                  onDeleted={async () => {
+                                    await fetchDashboard();
+                                    await refreshSessionUser().catch(() => null);
+                                    setActionFeedback({
+                                      type: 'success',
+                                      text: 'Listing deleted.',
+                                    });
+                                  }}
+                                  onError={(msg) =>
+                                    setActionFeedback({ type: 'error', text: msg })
+                                  }
+                                />
+                              </>
+                            ) : (
+                              <>
+                                <ListingDeleteControl
+                                  itemId={item._id}
+                                  itemTitle={item.title}
+                                  compact
+                                  locked
+                                />
+                                <span className="dash-rack-locked">{LISTING_LOCKED_SHORT}</span>
+                              </>
+                            )}
+                          </div>
                         </li>
                       );
                     })}

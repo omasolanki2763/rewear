@@ -452,6 +452,8 @@ const ItemsPage = () => {
             }}
           >
             <input
+              id="browse-search"
+              name="search"
               type="search"
               className="browse-search-input"
               aria-label="Search garments"
@@ -474,6 +476,8 @@ const ItemsPage = () => {
 
           <div className="browse-sort-wrap">
             <select
+              id="browse-sort"
+              name="sort"
               className="browse-sort-select"
               aria-label="Sort garments"
               value={sort}
@@ -585,6 +589,8 @@ const ItemsPage = () => {
                       {CONDITION_OPTIONS.map((opt) => (
                         <label key={opt.value} className="browse-checkbox-label">
                           <input
+                            id={`browse-condition-${opt.value}`}
+                            name="condition"
                             type="checkbox"
                             className="browse-checkbox-input"
                             checked={selectedConditions.includes(opt.value)}
@@ -604,6 +610,8 @@ const ItemsPage = () => {
                     <p className="browse-points-readout">{pointsSummary}</p>
                     <div className="browse-points-inputs">
                       <input
+                        id="browse-min-points"
+                        name="minPoints"
                         type="number"
                         min="0"
                         max="10000"
@@ -615,6 +623,8 @@ const ItemsPage = () => {
                       />
                       <span className="browse-points-sep">to</span>
                       <input
+                        id="browse-max-points"
+                        name="maxPoints"
                         type="number"
                         min="0"
                         max="10000"
@@ -688,6 +698,8 @@ const ItemsPage = () => {
                       {MATERIAL_OPTIONS.map((opt) => (
                         <label key={opt.value} className="browse-checkbox-label">
                           <input
+                            id={`browse-material-${opt.value}`}
+                            name="material"
                             type="checkbox"
                             className="browse-checkbox-input"
                             checked={selectedMaterials.includes(opt.value)}
@@ -705,6 +717,8 @@ const ItemsPage = () => {
                   <div>
                     <span className="browse-filter-section-label">BRAND</span>
                     <input
+                      id="browse-brand"
+                      name="brand"
                       type="text"
                       className="browse-text-input"
                       aria-label="Filter by brand"
@@ -720,6 +734,7 @@ const ItemsPage = () => {
                       {GENDER_OPTIONS.map((opt) => (
                         <label key={opt.value || 'all-fit'} className="browse-checkbox-label">
                           <input
+                            id={`browse-gender-${opt.value || 'all'}`}
                             type="radio"
                             name="browse-gender"
                             className="browse-checkbox-input"

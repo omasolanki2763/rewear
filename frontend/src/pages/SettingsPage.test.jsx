@@ -141,4 +141,32 @@ describe('SettingsPage', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Finish or cancel your open swaps');
     expect(localStorage.getItem('token')).toBe('test-token');
   });
+
+  it('hides password and account deletion controls until the profile is loaded and assigns id/name/autocomplete', async () => {
+    let resolveProfile;
+    api.get.mockImplementation(
+      () => new Promise((resolve) => { resolveProfile = resolve; })
+    );
+
+    const { container } = renderPage();
+
+    expect(screen.getByRole('status')).toHaveTextContent(/Loading/i);
+    expect(screen.queryByRole('button', { name: 'Update password' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Delete my account' })).not.toBeInTheDocument();
+
+    resolveProfile({ data: { success: true, data: { ...PROFILE, isDemo: true } } });
+
+    expect(await screen.findByText(/shared demo account/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Update password' })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: 'Delete my account' })).not.toBeInTheDocument();
+
+    const controls = [...container.querySelectorAll('input:not([type="hidden"]), textarea')];
+    for (const control of controls) {
+      expect(control.id).toBeTruthy();
+      expect(control.getAttribute('name')).toBeTruthy();
+    }
+    expect(screen.getByLabelText('Current password')).toHaveAttribute('autocomplete', 'current-password');
+    expect(screen.getByLabelText('New password')).toHaveAttribute('autocomplete', 'new-password');
+    expect(screen.getByLabelText('Confirm new password')).toHaveAttribute('autocomplete', 'new-password');
+  });
 });

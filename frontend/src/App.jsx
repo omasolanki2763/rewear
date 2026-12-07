@@ -98,6 +98,14 @@ function App() {
               }
             />
             <Route path="/items/:id" element={<ItemDetailPage />} />
+            <Route
+              path="/items/:id/edit"
+              element={
+                <ProtectedRoute>
+                  <AddItemPage />
+                </ProtectedRoute>
+              }
+            />
             <Route path="/members/:username" element={<MemberProfilePage />} />
             <Route
               path="/swaps/new"
